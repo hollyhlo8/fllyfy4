@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Katcher AI Ultra</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        :root {
+            --bg: #050505; --card: #121214; --accent: #2563eb;
+            --green: #10b981; --red: #f43f5e; --border: #27272a;
+        }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body {
+            margin: 0; background: var(--bg); color: white;
+            font-family: 'Inter', -apple-system, sans-serif;
+            height: 100vh; overflow: hidden; display: flex; flex-direction: column;
+        }
+
+        #flash-effect {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: white; opacity: 0; z-index: 9999; pointer-events: none;
+        }
+
+        .header {
+            padding: 15px 20px; display: flex; align-items: center; justify-content: space-between;
+            background: var(--card); border-bottom: 1px solid var(--border);
+        }
+
+        .header-controls { display: flex; gap: 8px; flex: 1; }
+        
+        select {
+            background: #1c1c1f; color: white; border: 1px solid var(--border);
+            padding: 10px; border-radius: 10px; font-size: 12px; font-weight: bold;
+            outline: none; appearance: none; cursor: pointer;
+        }
+        #lang-select { width: 65px; text-align: center; }
+        #asset-select { flex: 1; }
+
+        .main { flex: 1; overflow-y: auto; padding: 20px; position: relative; }
+
+        .bot-title {
+            text-align: center; font-size: 24px; font-weight: 900; letter-spacing: 4px;
+            margin-bottom: 15px; background: linear-gradient(to right, #fff, var(--accent));
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            text-transform: uppercase;
+        }
+
+        .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 20px; }
+        .stat-card {
+            background: var(--card); padding: 15px; border-radius: 15px;
+            border: 1px solid var(--border); position: relative; overflow: hidden;
+        }
+
+        .sentiment-card {
+            background: var(--card); border-radius: 15px; padding: 20px;
+            border: 1px solid var(--border); margin-bottom: 25px;
+        }
+
+        .tf-container { margin-bottom: 15px; position: relative; }
+        
+        .custom-select { position: relative; width: 100%; user-select: none; }
+
+        .select-selected {
+            background: rgba(37, 99, 235, 0.1);
+            border: 1px solid var(--accent);
+            color: #fff; padding: 12px; border-radius: 12px;
+            font-size: 13px; font-weight: 800; text-align: center;
+            cursor: pointer; transition: 0.3s;
+        }
+
+        .select-selected:after {
+            content: "▼"; position: absolute; right: 15px; font-size: 10px; color: var(--accent);
+        }
+
+        .select-items {
+            position: absolute; background: #1c1c1f;
+            top: 105%; left: 0; right: 0; z-index: 99;
+            border-radius: 12px; border: 1px solid var(--accent);
+            overflow: hidden; display: none;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+
+        .select-items div {
+            color: #fff; padding: 12px; cursor: pointer;
+            text-align: center; font-size: 12px; font-weight: bold;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .select-items div:last-child { border-bottom: none; }
+        .select-items div:hover { background-color: var(--accent); }
+        
+        .select-show { display: block; animation: fadeIn 0.2s ease-out; }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+
+        .bar-container {
+            height: 10px; background: var(--red); border-radius: 5px;
+            margin: 15px 0; overflow: hidden; display: flex;
+        }
+        #bar-fill {
+            height: 100%; background: var(--green); width: 52%;
+            transition: width 0.8s ease-in-out;
+        }
+
+        .btn-glow {
+            width: 100%; padding: 22px; border-radius: 20px; border: none;
+            background: linear-gradient(135deg, #3b82f6, #2563eb);
+            color: white; font-size: 18px; font-weight: 900;
+            box-shadow: 0 0 25px rgba(37, 99, 235, 0.4);
+            cursor: pointer; text-transform: uppercase;
+        }
+
+        .live-feed-box {
+            background: rgba(18, 18, 20, 0.5); border-radius: 15px; padding: 15px;
+            border: 1px solid var(--border); margin-top: 20px; height: 160px;
+            display: flex; flex-direction: column;
+        }
+        .feed-container { overflow: hidden; flex: 1; position: relative; }
+        .feed-item {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 8px 0; font-size: 12px; border-bottom: 1px solid rgba(255,255,255,0.03);
+            animation: slideIn 0.4s ease-out;
+        }
+        .feed-user { color: #a1a1aa; font-family: monospace; }
+        .feed-profit { color: var(--green); font-weight: bold; }
+
+        @keyframes slideIn { from { transform: translateY(-10px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        @keyframes shake { 0%, 100% { transform: translate(0,0); } 25% { transform: translate(-3px,-3px); } 75% { transform: translate(3px,3px); } }
+
+        #signal-popup {
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0.5);
+            background: var(--card); border: 2px solid var(--accent);
+            padding: 25px; border-radius: 30px; z-index: 5000;
+            display: none; text-align: center; width: 85%; opacity: 0;
+            transition: all 0.4s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+            box-shadow: 0 0 50px rgba(37, 99, 235, 0.3);
+        }
+        #signal-popup.show { transform: translate(-50%, -50%) scale(1); opacity: 1; display: block; }
+
+        .chart-mini {
+            height: 100px; width: 100%; background: rgba(0,0,0,0.3);
+            margin: 15px 0; border-radius: 15px; display: flex; 
+            align-items: center; justify-content: center; gap: 8px; overflow: hidden;
+            border: 1px dashed rgba(255,255,255,0.1);
+        }
+        .candle {
+            width: 12px; border-radius: 2px; position: relative;
+            animation: candleGrow 0.3s ease-out forwards; opacity: 0;
+        }
+        .candle::after {
+            content: ''; position: absolute; left: 50%; width: 2px;
+            height: 140%; background: inherit; transform: translateX(-50%);
+            top: -20%; opacity: 0.5;
+        }
+        @keyframes candleGrow { 
+            from { transform: scaleY(0); opacity: 0; } 
+            to { transform: scaleY(1); opacity: 1; } 
+        }
+        @keyframes flash { 0% { opacity: 0.8; } 100% { opacity: 0; } }
+    </style>
+</head>
+<body>
+
+    <div id="flash-effect"></div>
+
+    <div class="header">
+        <div class="header-controls">
+            <select id="lang-select" onchange="changeLanguage()">
+                <option value="EN" selected>EN</option>
+                <option value="RU">RU</option>
+                <option value="ES">ES</option>
+                <option value="DE">DE</option>
+                <option value="TR">TR</option>
+            </select>
+            <select id="asset-select">
+                <option value="EUR/USD OTC">EUR/USD OTC</option>
+                <option value="GBP/USD OTC">GBP/USD OTC</option>
+                <option value="AUD/CAD OTC">AUD/CAD OTC</option>
+                <option value="USD/JPY OTC">USD/JPY OTC</option>
+                <option value="CRYPTO IDX">CRYPTO IDX</option>
+            </select>
+        </div>
+        <div style="width:10px; height:10px; background:var(--green); border-radius:50%; margin-left:10px; box-shadow: 0 0 10px var(--green);"></div>
+    </div>
+
+    <div class="main">
+        <div class="bot-title">Trading Bot</div>
+
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div style="font-size: 10px; color:gray;" id="l-vol">VOLATILITY</div>
+                <div id="vol-text" style="font-weight:bold; color:var(--green)">STABLE</div>
+            </div>
+            <div class="stat-card">
+                <div style="font-size: 10px; color:gray;" id="l-rsi">RSI ADAPTIVE</div>
+                <div id="rsi-val" style="font-weight:bold; color:var(--accent)">54.20</div>
+            </div>
+        </div>
+
+        <div class="sentiment-card">
+            <div class="tf-container">
+                <div style="font-size: 9px; color: var(--accent); font-weight: 900; text-align: center; margin-bottom: 6px; letter-spacing: 1px;" id="l-tf-label">SELECT TIMEFRAME</div>
+                <div class="custom-select" id="custom-tf">
+                    <div class="select-selected" id="tf-current">1 MINUTE</div>
+                    <div class="select-items" id="tf-options">
+                        <div data-value="S15">15 SECONDS</div>
+                        <div data-value="S30">30 SECONDS</div>
+                        <div data-value="M1">1 MINUTE</div>
+                        <div data-value="M3">3 MINUTES</div>
+                        <div data-value="M5">5 MINUTES</div>
+                    </div>
+                </div>
+            </div>
+
+            <div style="display: flex; justify-content: space-between; font-size: 13px; font-weight: 900;">
+                <span style="color:var(--green)"><span id="l-buy">BUY</span> <span id="buy-pct">52%</span></span>
+                <span style="color:var(--red)"><span id="sell-pct">48%</span> <span id="l-sell">SELL</span></span>
+            </div>
+            <div class="bar-container"><div id="bar-fill"></div></div>
+            <div style="text-align:center; font-size:10px; color:gray;" id="l-market">LIVE MARKET SENTIMENT</div>
+        </div>
+
+        <button class="btn-glow" id="mainBtn" onclick="triggerSignal()">GET AI SIGNAL</button>
+
+        <div class="live-feed-box">
+            <div style="font-size: 11px; font-weight: 900; color: var(--accent); margin-bottom: 10px; display: flex; justify-content: space-between;">
+                <span id="l-live">LIVE PAYOUTS</span>
+                <span style="color: gray;">🟢 online</span>
+            </div>
+            <div class="feed-container" id="feed-list"></div>
+        </div>
+    </div>
+
+    <div id="signal-popup">
+        <div style="font-size: 11px; letter-spacing: 1px; color: var(--accent); font-weight: 900;" id="l-neural">NEURAL PREDICTION</div>
+        <div id="pop-asset" style="font-size: 18px; font-weight: 800; margin: 8px 0;">EUR/USD</div>
+        <div class="chart-mini" id="pop-chart"></div>
+        <div id="pop-dir" style="font-size: 38px; font-weight: 900;">CALL ▲</div>
+        <div style="background: rgba(255,255,255,0.05); padding: 10px; border-radius: 12px; margin-top: 10px;">
+            <div id="pop-acc" style="font-size: 16px; font-weight: bold; color: var(--green);">94.2%</div>
+            <div style="font-size: 10px; color: gray;" id="l-conf">CONFIDENCE LEVEL</div>
+        </div>
+        <button onclick="closePopup()" style="margin-top:15px; width:100%; padding:15px; background:var(--accent); border:none; color:white; border-radius:15px; font-weight:900;">CONFIRM</button>
+    </div>
+
+    <script>
+        const tg = window.Telegram.WebApp;
+        tg.expand();
+
+        const tfCurrent = document.getElementById('tf-current');
+        const tfOptions = document.getElementById('tf-options');
+
+        tfCurrent.addEventListener('click', () => {
+            tfOptions.classList.toggle('select-show');
+        });
+
+        tfOptions.querySelectorAll('div').forEach(opt => {
+            opt.addEventListener('click', (e) => {
+                tfCurrent.innerText = e.target.innerText;
+                tfOptions.classList.remove('select-show');
+                if(tg.HapticFeedback) tg.HapticFeedback.impactOccurred('medium');
+            });
+        });
+
+        window.addEventListener('click', (e) => {
+            if (!document.getElementById('custom-tf').contains(e.target)) {
+                tfOptions.classList.remove('select-show');
+            }
+        });
+
+        const langData = {
+            'RU': { vol:'ВОЛАТИЛЬНОСТЬ', rsi:'RSI АДАПТИВ', buy:'КУПИТЬ', sell:'ПРОДАТЬ', market:'АНАЛИЗ РЫНКА LIVE', btn:'ПОЛУЧИТЬ СИГНАЛ', neural:'НЕЙРОСЕТЕВОЙ ПРОГНОЗ', conf:'УРОВЕНЬ ДОВЕРИЯ', live:'ЖИВЫЕ ВЫПЛАТЫ', tf: 'ВЫБЕРИТЕ ТАЙМФРЕЙМ' },
+            'EN': { vol:'VOLATILITY', rsi:'RSI ADAPTIVE', buy:'BUY', sell:'SELL', market:'LIVE MARKET SENTIMENT', btn:'GET AI SIGNAL', neural:'NEURAL PREDICTION', conf:'CONFIDENCE LEVEL', live:'LIVE PAYOUTS', tf: 'SELECT TIMEFRAME' },
+            'ES': { vol:'VOLATILIDAD', rsi:'RSI ADAPTIVO', buy:'COMPRA', sell:'VENTA', market:'SENTIMIENTO LIVE', btn:'OBTENER SEÑAL', neural:'PREDICCIÓN NEURAL', conf:'NIVEL CONFIANZA', live:'PAGOS EN VIVO', tf: 'MARCO DE TIEMPO' },
+            'DE': { vol:'VOLATILITÄT', rsi:'RSI ADAPTIV', buy:'KAUFEN', sell:'VERKAUFEN', market:'MARKSTIMMUNG', btn:'SIGNAL ERHALTEN', neural:'NEURONALE VORHERSAGE', conf:'VERTRAUENSLEVEL', live:'LIVE-AUSZAHLUNGEN', tf: 'ZEITRAHMEN' },
+            'TR': { vol:'OYNAKLIĞI', rsi:'RSI ADAPTİF', buy:'AL', sell:'SAT', market:'CANLI PİYASA', btn:'SİNYAL AL', neural:'NÖRAL TAHMİN', conf:'GÜVEN SEVİYESİ', live:'CANLI ÖDEMELER', tf: 'ZAMAN ARALIĞI' }
+        };
+
+        function changeLanguage() {
+            const l = document.getElementById('lang-select').value;
+            const d = langData[l];
+            document.getElementById('l-vol').innerText = d.vol;
+            document.getElementById('l-rsi').innerText = d.rsi;
+            document.getElementById('l-buy').innerText = d.buy;
+            document.getElementById('l-sell').innerText = d.sell;
+            document.getElementById('l-market').innerText = d.market;
+            document.getElementById('mainBtn').innerText = d.btn;
+            document.getElementById('l-neural').innerText = d.neural;
+            document.getElementById('l-conf').innerText = d.conf;
+            document.getElementById('l-live').innerText = d.live;
+            document.getElementById('l-tf-label').innerText = d.tf;
+            
+            // Обновляем текст в кастомном селекторе таймфрейма, если нужно, 
+            // но обычно значения типа "1 MINUTE" понятны на всех языках.
+            
+            if(tg.HapticFeedback) tg.HapticFeedback.impactOccurred('light');
+        }
+
+        // Вызываем функцию один раз при старте, чтобы подтвердить английский
+        changeLanguage();
+
+        function addFeedItem() {
+            const list = document.getElementById('feed-list');
+            const user = "User" + Math.floor(Math.random() * 9000 + 1000);
+            const profit = (Math.random() * 50 + 5).toFixed(2);
+            const item = document.createElement('div');
+            item.className = 'feed-item';
+            item.innerHTML = `<span class="feed-user">${user}</span><span class="feed-profit">+$${profit}</span>`;
+            list.prepend(item);
+            if(list.children.length > 5) list.removeChild(list.lastChild);
+        }
+        setInterval(addFeedItem, 3000);
+
+        setInterval(() => {
+            const b = Math.floor(Math.random() * 40 + 30);
+            document.getElementById('bar-fill').style.width = b + '%';
+            document.getElementById('buy-pct').innerText = b + '%';
+            document.getElementById('sell-pct').innerText = (100 - b) + '%';
+            document.getElementById('rsi-val').innerText = (Math.random() * 40 + 30).toFixed(2);
+        }, 2000);
+
+        function triggerSignal() {
+            const btn = document.getElementById('mainBtn');
+            btn.style.animation = "shake 0.2s infinite";
+            if(tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('warning');
+            setTimeout(() => {
+                document.getElementById('flash-effect').style.animation = "none";
+                void document.getElementById('flash-effect').offsetWidth;
+                document.getElementById('flash-effect').style.animation = "flash 0.4s ease-out";
+                btn.style.animation = "none";
+                showSignal();
+            }, 1200);
+        }
+
+        function showSignal() {
+            const isCall = Math.random() > 0.5;
+            const popDir = document.getElementById('pop-dir');
+            const popChart = document.getElementById('pop-chart');
+            
+            popDir.innerText = isCall ? 'CALL ▲' : 'PUT ▼';
+            popDir.style.color = isCall ? 'var(--green)' : 'var(--red)';
+            document.getElementById('pop-asset').innerText = document.getElementById('asset-select').value;
+            document.getElementById('pop-acc').innerText = (Math.random() * 10 + 88).toFixed(1) + '%';
+            
+            popChart.innerHTML = '';
+            const color = isCall ? 'var(--green)' : 'var(--red)';
+            for(let i=0; i<6; i++) {
+                const candle = document.createElement('div');
+                candle.className = 'candle';
+                candle.style.background = color;
+                const height = 20 + Math.random() * 40;
+                candle.style.height = height + 'px';
+                const offset = isCall ? (i * -5) : (i * 5);
+                candle.style.transform = `translateY(${offset}px)`;
+                candle.style.animationDelay = (i * 0.1) + 's';
+                popChart.appendChild(candle);
+            }
+
+            document.getElementById('signal-popup').classList.add('show');
+            if(tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+        }
+
+        function closePopup() {
+            document.getElementById('signal-popup').classList.remove('show');
+        }
+        
+        for(let i=0; i<4; i++) addFeedItem();
+    </script>
+    <style>
+        @keyframes flash { 0% { opacity: 0.8; } 100% { opacity: 0; } }
+    </style>
+</body>
+</html>
